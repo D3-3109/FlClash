@@ -595,6 +595,7 @@ dependencies = [
  "flutter_rust_bridge",
  "interprocess",
  "libc",
+ "windows-sys",
 ]
 
 [[package]]
