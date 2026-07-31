@@ -55,7 +55,7 @@ class IPCCoreTransport {
               break;
             case _typeDisconnected:
               commonPrint.log('IPC Disconnected');
-              _completer = Completer<void>();
+              _resetConnectionCompleter();
               onDisconnect?.call();
               break;
             case _typeData:
@@ -92,6 +92,13 @@ class IPCCoreTransport {
   }
 
   void disconnected() {
+    _resetConnectionCompleter();
+  }
+
+  void _resetConnectionCompleter() {
+    if (!_completer.isCompleted) {
+      _completer.complete();
+    }
     _completer = Completer<void>();
   }
 

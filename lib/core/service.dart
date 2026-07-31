@@ -145,7 +145,9 @@ class CoreService extends CoreHandlerInterface {
   }
 
   void _clearCompleter() {
-    for (final completer in _callbackCompleterMap.values) {
+    final completers = _callbackCompleterMap.values.toList();
+    _callbackCompleterMap.clear();
+    for (final completer in completers) {
       completer.safeCompleter(null);
     }
   }
