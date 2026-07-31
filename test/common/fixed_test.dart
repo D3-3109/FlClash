@@ -18,6 +18,18 @@ void main() {
       expect(list.list, [2, 3, 4]);
     });
 
+    test('keeps all items when maxLength is zero', () {
+      final list = FixedList<int>(0);
+
+      for (var i = 0; i < 100; i++) {
+        list.add(i);
+      }
+
+      expect(list.length, 100);
+      expect(list[0], 0);
+      expect(list[99], 99);
+    });
+
     test('clear empties the list', () {
       final list = FixedList(3, list: [1, 2, 3]);
       list.clear();

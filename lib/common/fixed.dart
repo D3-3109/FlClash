@@ -1,19 +1,23 @@
+import 'dart:collection';
+
 import 'iterable.dart';
 
 typedef ValueCallback<T> = T Function();
 
 class FixedList<T> {
   final int maxLength;
-  final List<T> _list;
+  final ListQueue<T> _list;
 
   FixedList(this.maxLength, {List<T>? list})
-    : _list = (list ?? [])..truncate(maxLength);
+    : _list = ListQueue.of((list ?? [])..truncate(maxLength));
 
   FixedList._shared(this.maxLength, this._list);
 
   void add(T item) {
-    _list.add(item);
-    _list.truncate(maxLength);
+    _list.addLast(item);
+    if (maxLength > 0 && _list.length > maxLength) {
+      _list.removeFirst();
+    }
   }
 
   void clear() {
@@ -24,7 +28,7 @@ class FixedList<T> {
 
   int get length => _list.length;
 
-  T operator [](int index) => _list[index];
+  T operator [](int index) => _list.elementAt(index);
 
   /// New FixedList identity over the same backing storage.
   /// Used so Riverpod can notify without copying every element.
