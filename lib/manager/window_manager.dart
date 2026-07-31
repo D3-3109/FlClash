@@ -20,6 +20,11 @@ class WindowManager extends ConsumerStatefulWidget {
 
 class _WindowContainerState extends ConsumerState<WindowManager>
     with WindowListener, WindowExtListener {
+  Timer? _moveTimer;
+  Timer? _resizeTimer;
+  int _moveGeneration = 0;
+  int _resizeGeneration = 0;
+
   @override
   Widget build(BuildContext context) {
     return widget.child;
@@ -64,7 +69,13 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   @override
   void onWindowMoved() {
     super.onWindowMoved();
-    windowManager.getPosition().then((offset) {
+    final generation = ++_moveGeneration;
+    _moveTimer?.cancel();
+    _moveTimer = Timer(const Duration(milliseconds: 75), () async {
+      final offset = await windowManager.getPosition();
+      if (!mounted || generation != _moveGeneration) {
+        return;
+      }
       ref
           .read(windowSettingProvider.notifier)
           .update((state) => state.copyWith(top: offset.dy, left: offset.dx));
@@ -72,14 +83,21 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   }
 
   @override
-  Future<void> onWindowResized() async {
+  void onWindowResized() {
     super.onWindowResized();
-    final size = await windowManager.getSize();
-    ref
-        .read(windowSettingProvider.notifier)
-        .update(
-          (state) => state.copyWith(width: size.width, height: size.height),
-        );
+    final generation = ++_resizeGeneration;
+    _resizeTimer?.cancel();
+    _resizeTimer = Timer(const Duration(milliseconds: 75), () async {
+      final size = await windowManager.getSize();
+      if (!mounted || generation != _resizeGeneration) {
+        return;
+      }
+      ref
+          .read(windowSettingProvider.notifier)
+          .update(
+            (state) => state.copyWith(width: size.width, height: size.height),
+          );
+    });
   }
 
   @override
@@ -99,6 +117,8 @@ class _WindowContainerState extends ConsumerState<WindowManager>
 
   @override
   Future<void> dispose() async {
+    _moveTimer?.cancel();
+    _resizeTimer?.cancel();
     windowManager.removeListener(this);
     windowExtManager.removeListener(this);
     super.dispose();

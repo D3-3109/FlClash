@@ -14,6 +14,9 @@ class TrackerInfoItem extends ConsumerWidget {
   final Widget? trailing;
   final String detailTitle;
 
+  static final Map<String, Future<ImageProvider?>> _iconFutures = {};
+  static final Future<ImageProvider?> _emptyIconFuture = Future.value(null);
+
   const TrackerInfoItem({
     super.key,
     required this.trackerInfo,
@@ -26,8 +29,19 @@ class TrackerInfoItem extends ConsumerWidget {
     return globalState.measure.bodySmallHeight + 20;
   }
 
-  Future<ImageProvider?> _getPackageIcon(TrackerInfo connection) async {
-    return await app?.getPackageIcon(connection.metadata.process);
+  Future<ImageProvider?> _getPackageIcon(TrackerInfo connection) {
+    final process = connection.metadata.process;
+    if (process.isEmpty) {
+      return _emptyIconFuture;
+    }
+    if (!_iconFutures.containsKey(process) && _iconFutures.length >= 256) {
+      _iconFutures.remove(_iconFutures.keys.first);
+    }
+    return _iconFutures.putIfAbsent(
+      process,
+      () =>
+          app?.getPackageIcon(process) ?? Future<ImageProvider?>.value(null),
+    );
   }
 
   String _getSourceText(BuildContext context, TrackerInfo trackerInfo) {
