@@ -75,10 +75,9 @@ pub fn restart_ipc_server(name: String, sink: StreamSink<Vec<u8>, SseCodec>) -> 
     let new_gen = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     ipc_debug!("[IPC] restart_ipc_server: gen={new_gen}, name={name}");
 
-    shutdown_old_fd();
-
     RUNNING.store(false, Ordering::SeqCst);
     CONNECTED.store(false, Ordering::SeqCst);
+    shutdown_old_fd();
 
     let old_handle = STATE
         .lock()
@@ -88,9 +87,7 @@ pub fn restart_ipc_server(name: String, sink: StreamSink<Vec<u8>, SseCodec>) -> 
         })
         .unwrap_or(None);
     if let Some(handle) = old_handle {
-        ipc_debug!("[IPC] restart_ipc_server: joining old thread...");
-        let _ = handle.join();
-        ipc_debug!("[IPC] restart_ipc_server: old thread joined");
+        join_server_thread(handle, "restart_ipc_server");
     }
 
     cleanup_socket(&name);
@@ -154,10 +151,9 @@ pub fn stop_ipc_server() -> Result<(), String> {
         return Err("IPC server is not running".into());
     }
 
-    shutdown_old_fd();
-
     RUNNING.store(false, Ordering::SeqCst);
     CONNECTED.store(false, Ordering::SeqCst);
+    shutdown_old_fd();
     let old_handle = STATE
         .lock()
         .map(|mut guard| {
@@ -166,11 +162,19 @@ pub fn stop_ipc_server() -> Result<(), String> {
         })
         .unwrap_or(None);
     if let Some(handle) = old_handle {
-        ipc_debug!("[IPC] stop_ipc_server: joining old thread...");
-        let _ = handle.join();
-        ipc_debug!("[IPC] stop_ipc_server: old thread joined");
+        join_server_thread(handle, "stop_ipc_server");
     }
     Ok(())
+}
+
+fn join_server_thread(handle: thread::JoinHandle<()>, operation: &'static str) {
+    let _ = thread::Builder::new()
+        .name("ipc-server-reaper".into())
+        .spawn(move || {
+            ipc_debug!("[IPC] {operation}: joining old thread...");
+            let _ = handle.join();
+            ipc_debug!("[IPC] {operation}: old thread joined");
+        });
 }
 
 #[frb]
@@ -301,7 +305,7 @@ fn io_loop(name: String, sink: StreamSink<Vec<u8>, SseCodec>, gen: u64) {
     ipc_debug!("[IPC] io_loop[{gen}]: listener bound, sending TYPE_READY");
     let _ = sink.add(make_frame(TYPE_READY, &[]));
 
-    while RUNNING.load(Ordering::SeqCst) {
+    while RUNNING.load(Ordering::SeqCst) && is_current_gen(gen) {
         let stream = match listener.accept() {
             Ok(s) => {
                 ipc_debug!("[IPC] io_loop[{gen}]: client accepted");
@@ -371,6 +375,9 @@ fn io_loop(name: String, sink: StreamSink<Vec<u8>, SseCodec>, gen: u64) {
 
         let mut receiver = recv_half;
         loop {
+            if !RUNNING.load(Ordering::SeqCst) || !is_current_gen(gen) {
+                break;
+            }
             match read_frame(&mut receiver) {
                 Ok(data) => {
                     if sink.add(make_frame(TYPE_DATA, &data)).is_err() {

@@ -124,8 +124,7 @@ class CoreService extends CoreHandlerInterface {
   }
 
   Future<void> sendMessage(String message) async {
-    await _transport.connectionCompleter.future;
-    _transport.send(message);
+    await _transport.send(message);
   }
 
   @override
@@ -166,13 +165,15 @@ class CoreService extends CoreHandlerInterface {
     final id = '${method.name}#${utils.id}';
     final completer = Completer<T?>();
     _callbackCompleterMap[id] = completer;
-    try {
+    final request = () async {
+      await _transport.connectionCompleter.future;
+      if (!identical(_callbackCompleterMap[id], completer)) {
+        return null;
+      }
       await sendMessage(json.encode(Action(id: id, method: method, data: data)));
-    } catch (_) {
-      _callbackCompleterMap.remove(id);
-      rethrow;
-    }
-    return completer.future.withTimeout(
+      return completer.future;
+    }();
+    return request.withTimeout(
       timeout: timeout,
       onLast: () {
         final completer = _callbackCompleterMap[id];
