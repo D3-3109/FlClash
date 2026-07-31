@@ -34,11 +34,11 @@ class CoreService extends CoreHandlerInterface {
   }
 
   Future<void> handleResult(ActionResult result) async {
-    final completer = _callbackCompleterMap[result.id];
     final data = await parasResult(result);
     if (result.id?.isEmpty == true) {
       coreEventManager.sendEvent(CoreEvent.fromJson(result.data));
     }
+    final completer = _callbackCompleterMap.remove(result.id);
     if (completer?.isCompleted == true) {
       return;
     }
@@ -164,9 +164,15 @@ class CoreService extends CoreHandlerInterface {
     Duration? timeout,
   }) async {
     final id = '${method.name}#${utils.id}';
-    _callbackCompleterMap[id] = Completer<T?>();
-    sendMessage(json.encode(Action(id: id, method: method, data: data)));
-    return (_callbackCompleterMap[id] as Completer<T?>).future.withTimeout(
+    final completer = Completer<T?>();
+    _callbackCompleterMap[id] = completer;
+    try {
+      await sendMessage(json.encode(Action(id: id, method: method, data: data)));
+    } catch (_) {
+      _callbackCompleterMap.remove(id);
+      rethrow;
+    }
+    return completer.future.withTimeout(
       timeout: timeout,
       onLast: () {
         final completer = _callbackCompleterMap[id];

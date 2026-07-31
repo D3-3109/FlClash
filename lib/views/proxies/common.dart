@@ -74,15 +74,12 @@ Future<void> proxyDelayTest(Proxy proxy, [String? testUrl]) async {
 }
 
 Future<void> delayTest(List<Proxy> proxies, [String? testUrl]) async {
-  final delayProxies = proxies.map<Future>((proxy) async {
-    await proxyDelayTest(proxy, testUrl);
-  }).toList();
-
   // Keep concurrency modest so large subscriptions do not flood core IPC.
   final batchSize = system.isAndroid ? 20 : 40;
-  final batchesDelayProxies = delayProxies.batch(batchSize);
-  for (final batchDelayProxies in batchesDelayProxies) {
-    await Future.wait(batchDelayProxies);
+  for (final batch in proxies.batch(batchSize)) {
+    await Future.wait(
+      batch.map((proxy) => proxyDelayTest(proxy, testUrl)),
+    );
   }
   globalState.container.read(sortNumProvider.notifier).add();
 }
