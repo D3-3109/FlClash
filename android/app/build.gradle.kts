@@ -21,6 +21,8 @@ val mKeyAlias: String? = localProperties.getProperty("keyAlias")
 val mKeyPassword: String? = localProperties.getProperty("keyPassword")
 val isRelease =
     mStoreFile.exists() && mStorePassword != null && mKeyAlias != null && mKeyPassword != null
+val uploadCrashlyticsMapping =
+    System.getenv("FIREBASE_CRASHLYTICS_MAPPING_FILE_UPLOAD") == "true"
 
 
 android {
@@ -71,22 +73,23 @@ android {
             isShrinkResources = true
             if (isRelease) {
                 signingConfig = signingConfigs.getByName("release")
-            } else {
-                signingConfig = signingConfigs.getByName("debug")
-                applicationIdSuffix = ".dev"
-                // Unsigned/dev builds run against the placeholder
-                // google-services.json (a dummy Firebase project), so skip the
-                // Crashlytics mapping upload that would otherwise try to reach a
-                // real project and fail the release build.
-                configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
-                    mappingFileUploadEnabled = false
-                }
+            }
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                mappingFileUploadEnabled = uploadCrashlyticsMapping
             }
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             )
         }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.name.contains("Release", ignoreCase = true) } && !isRelease) {
+        throw GradleException(
+            "Release builds require android/app/keystore.jks and signing credentials in local.properties.",
+        )
     }
 }
 

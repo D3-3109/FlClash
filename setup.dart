@@ -173,8 +173,19 @@ Future<int> _package(
     return activateResult.exitCode;
   }
 
+  var distributorCommand = 'flutter_distributor';
+  if (Platform.isWindows) {
+    final pubCache =
+        Platform.environment['PUB_CACHE'] ??
+        p.join(Platform.environment['LOCALAPPDATA'] ?? '', 'Pub', 'Cache');
+    final cachedCommand = p.join(pubCache, 'bin', 'flutter_distributor.bat');
+    if (File(cachedCommand).existsSync()) {
+      distributorCommand = cachedCommand;
+    }
+  }
+
   final process = await Process.start(
-    'flutter_distributor',
+    distributorCommand,
     [
       'package',
       '--skip-clean',
@@ -194,10 +205,10 @@ Future<int> _package(
   );
 
   process.stdout.listen((data) {
-    stdout.write(utf8.decode(data));
+    stdout.write(systemEncoding.decode(data));
   });
   process.stderr.listen((data) {
-    stderr.write(utf8.decode(data));
+    stderr.write(systemEncoding.decode(data));
   });
   final exitCode = await process.exitCode;
   return exitCode;
