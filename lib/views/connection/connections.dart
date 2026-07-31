@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -22,12 +25,18 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
     const TrackerInfosState(),
   );
   final ScrollController _scrollController = ScrollController();
+  Timer? _updateTimer;
+  Future<void>? _connectionsUpdate;
 
   List<Widget> _buildActions() {
     return [
       IconButton(
         onPressed: () async {
-          coreController.closeConnections();
+          await coreController.closeConnections();
+          final pending = _connectionsUpdate;
+          if (pending != null) {
+            await pending;
+          }
           await _updateConnections();
         },
         icon: const Icon(Icons.delete_sweep_outlined),
@@ -51,8 +60,7 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
     if (!mounted) {
       return false;
     }
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) {
+    if (ref.read(currentPageLabelProvider) != PageLabel.connections) {
       return false;
     }
     return WidgetsBinding.instance.lifecycleState ==
@@ -64,25 +72,22 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    ref.listenManual(connectionsSnapshotProvider, (prev, next) {
-      if (!_isPageActive) {
-        return;
+    ref.listenManual(currentPageLabelProvider, (prev, next) {
+      if (prev != next) {
+        _syncPolling();
       }
-      _applyTrackerInfos(next);
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
-      await _updateConnections();
+      _syncPolling();
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
-      _updateConnections();
-    }
+    _syncPolling();
   }
 
   bool _isSameSnapshot(List<TrackerInfo> previous, List<TrackerInfo> next) {
@@ -118,22 +123,60 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
     );
   }
 
-  Future<void> _updateConnections() async {
-    final trackerInfos = await coreController.getConnections();
-    if (!mounted) {
+  void _syncPolling() {
+    _updateTimer?.cancel();
+    _updateTimer = null;
+    if (!_isPageActive) {
       return;
     }
-    _applyTrackerInfos(trackerInfos);
+    unawaited(_updateConnections());
+    _updateTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_updateConnections());
+    });
+  }
+
+  Future<void> _updateConnections() {
+    final pending = _connectionsUpdate;
+    if (pending != null) {
+      return pending;
+    }
+    late final Future<void> update;
+    update = _fetchConnections().whenComplete(() {
+      if (identical(_connectionsUpdate, update)) {
+        _connectionsUpdate = null;
+      }
+    });
+    _connectionsUpdate = update;
+    return update;
+  }
+
+  Future<void> _fetchConnections() async {
+    try {
+      final trackerInfos = await coreController.getConnections();
+      if (_isPageActive) {
+        _applyTrackerInfos(trackerInfos);
+      }
+    } catch (e) {
+      commonPrint.log(
+        'Failed to update connections: $e',
+        logLevel: LogLevel.warning,
+      );
+    }
   }
 
   Future<void> _handleBlockConnection(String id) async {
     await coreController.closeConnection(id);
+    final pending = _connectionsUpdate;
+    if (pending != null) {
+      await pending;
+    }
     await _updateConnections();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _updateTimer?.cancel();
     _connectionsStateNotifier.dispose();
     _scrollController.dispose();
     super.dispose();
