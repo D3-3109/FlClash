@@ -300,6 +300,28 @@ void main() {
 
       expect(identical(container.read(delayDataSourceProvider), state), isTrue);
     });
+
+    test('does not mutate previous nested state', () {
+      final notifier = container.read(delayDataSourceProvider.notifier);
+      notifier.setDelay(
+        const Delay(name: 'Proxy', url: 'https://test.example', value: 1),
+      );
+      final previous = container.read(delayDataSourceProvider);
+      final previousUrlState = previous['https://test.example'];
+
+      notifier.setDelay(
+        const Delay(name: 'Proxy', url: 'https://test.example', value: 2),
+      );
+
+      expect(previousUrlState, {'Proxy': 1});
+      expect(
+        identical(
+          container.read(delayDataSourceProvider)['https://test.example'],
+          previousUrlState,
+        ),
+        isFalse,
+      );
+    });
   });
 
   group('Loading provider', () {

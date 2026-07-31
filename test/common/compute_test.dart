@@ -132,6 +132,53 @@ void main() {
       );
       expect(state.proxyName, 'proxy-b');
     });
+
+    test('stops when selected groups form a cycle', () {
+      final groups = [
+        const Group(
+          name: 'group-a',
+          type: GroupType.Selector,
+          all: [Proxy(name: 'group-b', type: 'selector')],
+        ),
+        const Group(
+          name: 'group-b',
+          type: GroupType.Selector,
+          all: [Proxy(name: 'group-a', type: 'selector')],
+        ),
+      ];
+
+      final state = computeRealSelectedProxyState(
+        'group-a',
+        groups: groups,
+        selectedMap: {'group-a': 'group-b', 'group-b': 'group-a'},
+      );
+
+      expect(state.proxyName, 'group-a');
+      expect(state.group, true);
+    });
+
+    test('keeps the first group when names are duplicated', () {
+      final groups = [
+        const Group(
+          name: 'duplicate',
+          type: GroupType.URLTest,
+          now: 'proxy-first',
+        ),
+        const Group(
+          name: 'duplicate',
+          type: GroupType.URLTest,
+          now: 'proxy-second',
+        ),
+      ];
+
+      final state = computeRealSelectedProxyState(
+        'duplicate',
+        groups: groups,
+        selectedMap: {},
+      );
+
+      expect(state.proxyName, 'proxy-first');
+    });
   });
 
   group('computeProxyDelayState', () {

@@ -481,6 +481,9 @@ Map<String, SelectedProxyState> realSelectedProxyStateMap(Ref ref) {
   final groups = ref.watch(groupsProvider);
   final selectedMap = ref.watch(selectedMapProvider);
   final map = <String, SelectedProxyState>{};
+  final groupsByName = {
+    for (final group in groups.reversed) group.name: group,
+  };
   for (final group in groups) {
     map.putIfAbsent(
       group.name,
@@ -488,6 +491,7 @@ Map<String, SelectedProxyState> realSelectedProxyStateMap(Ref ref) {
         group.name,
         groups: groups,
         selectedMap: selectedMap,
+        groupsByName: groupsByName,
       ),
     );
     for (final proxy in group.all) {
@@ -497,6 +501,7 @@ Map<String, SelectedProxyState> realSelectedProxyStateMap(Ref ref) {
           proxy.name,
           groups: groups,
           selectedMap: selectedMap,
+          groupsByName: groupsByName,
         ),
       );
     }

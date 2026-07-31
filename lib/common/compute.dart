@@ -58,14 +58,15 @@ List<Group> computeSort({
 
 SelectedProxyState getRealSelectedProxyState(
   SelectedProxyState state, {
-  required List<Group> groups,
+  required Map<String, Group> groupsByName,
   required Map<String, String> selectedMap,
+  required Set<String> visited,
 }) {
   if (state.proxyName.isEmpty) return state;
-  final index = groups.indexWhere((element) => element.name == state.proxyName);
   final newState = state.copyWith(group: true);
-  if (index == -1) return newState;
-  final group = groups[index];
+  if (!visited.add(state.proxyName)) return newState;
+  final group = groupsByName[state.proxyName];
+  if (group == null) return newState;
   final currentSelectedName = group.getCurrentSelectedName(
     selectedMap[newState.proxyName] ?? '',
   );
@@ -74,8 +75,9 @@ SelectedProxyState getRealSelectedProxyState(
   }
   return getRealSelectedProxyState(
     newState.copyWith(proxyName: currentSelectedName, testUrl: group.testUrl),
-    groups: groups,
+    groupsByName: groupsByName,
     selectedMap: selectedMap,
+    visited: visited,
   );
 }
 
@@ -83,11 +85,17 @@ SelectedProxyState computeRealSelectedProxyState(
   String proxyName, {
   required List<Group> groups,
   required Map<String, String> selectedMap,
+  Map<String, Group>? groupsByName,
 }) {
+  final effectiveGroupsByName =
+      groupsByName ?? {
+        for (final group in groups.reversed) group.name: group,
+      };
   return getRealSelectedProxyState(
     SelectedProxyState(proxyName: proxyName),
-    groups: groups,
+    groupsByName: effectiveGroupsByName,
     selectedMap: selectedMap,
+    visited: {},
   );
 }
 

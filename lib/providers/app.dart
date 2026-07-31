@@ -274,12 +274,10 @@ class DelayDataSource extends _$DelayDataSource with AutoDisposeNotifierMixin {
 
   void setDelay(Delay delay) {
     if (state[delay.url]?[delay.name] != delay.value) {
-      final DelayMap newDelayMap = Map.from(state);
-      if (newDelayMap[delay.url] == null) {
-        newDelayMap[delay.url] = {};
-      }
-      newDelayMap[delay.url]![delay.name] = delay.value;
-      value = newDelayMap;
+      value = {
+        ...state,
+        delay.url: {...?state[delay.url], delay.name: delay.value},
+      };
     }
   }
 }
