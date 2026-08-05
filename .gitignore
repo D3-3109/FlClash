@@ -78,3 +78,6 @@ devtools_options.yaml
 
 # Local build toolchains
 .toolchains/
+
+# Reasonix agent tool data
+.reasonix/
