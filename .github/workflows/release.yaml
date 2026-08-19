@@ -11,13 +11,12 @@ name: release
 #   * push a tag like `v1.2.3`  -> builds that tag and creates the release
 #   * manual "Run workflow"     -> provide a `version` (e.g. v1.2.3-test)
 #
-# Android builds by default with NO extra setup: without signing secrets it
-# produces a debug-signed APK with the `.dev` application id (installable, and
-# covered by the bundled placeholder google-services.json). To ship a properly
-# signed release instead, add the optional secrets below and they are picked up
-# automatically:
-#   Secrets: KEYSTORE, SERVICE_JSON, KEY_ALIAS, STORE_PASSWORD, KEY_PASSWORD
-#            (KEYSTORE and SERVICE_JSON are base64 encoded)
+# Android releases require signing secrets and never fall back to a debug-signed
+# APK. SERVICE_JSON is optional; without it Crashlytics mapping upload is
+# disabled while the app uses the bundled Firebase configuration.
+#   Required secrets: KEYSTORE, KEY_ALIAS, STORE_PASSWORD, KEY_PASSWORD
+#   Optional secret: SERVICE_JSON
+#   KEYSTORE and SERVICE_JSON are base64 encoded.
 
 on:
   push:
@@ -119,6 +118,11 @@ jobs:
         if: startsWith(matrix.os, 'windows')
         run: git config --global core.longpaths true
 
+      - name: Setup Inno Setup (Windows)
+        if: startsWith(matrix.platform, 'windows')
+        shell: pwsh
+        run: choco install innosetup --no-progress --yes
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -134,7 +138,7 @@ jobs:
 
       - name: Setup appdmg (macOS)
         if: startsWith(matrix.platform, 'macos')
-        run: npm install -g appdmg
+        run: .github/scripts/setup-appdmg.sh
 
       - name: Get Flutter dependencies
         run: |
@@ -160,7 +164,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Setup Android signing (optional)
+      - name: Setup Android release signing
         env:
           KEYSTORE: ${{ secrets.KEYSTORE }}
           SERVICE_JSON: ${{ secrets.SERVICE_JSON }}
@@ -168,20 +172,22 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE" ]; then
-            echo "Signing secrets found: building a signed release APK."
-            echo "$KEYSTORE" | base64 --decode > android/app/keystore.jks
-            if [ -n "$SERVICE_JSON" ]; then
-              echo "$SERVICE_JSON" | base64 --decode > android/app/google-services.json
-            fi
-            {
-              echo "keyAlias=$KEY_ALIAS"
-              echo "storePassword=$STORE_PASSWORD"
-              echo "keyPassword=$KEY_PASSWORD"
-            } >> android/local.properties
-          else
-            echo "No signing secrets: building a debug-signed '.dev' APK using the bundled placeholder google-services.json."
+          if [ -z "$KEYSTORE" ] || [ -z "$KEY_ALIAS" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Android release signing secrets are required."
+            exit 1
           fi
+          echo "$KEYSTORE" | base64 --decode > android/app/keystore.jks
+          if [ -n "$SERVICE_JSON" ]; then
+            echo "$SERVICE_JSON" | base64 --decode > android/app/google-services.json
+            echo "FIREBASE_CRASHLYTICS_MAPPING_FILE_UPLOAD=true" >> "$GITHUB_ENV"
+          else
+            echo "FIREBASE_CRASHLYTICS_MAPPING_FILE_UPLOAD=false" >> "$GITHUB_ENV"
+          fi
+          {
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+          } >> android/local.properties
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -221,9 +227,6 @@ jobs:
 
   release:
     needs: [ build-desktop, build-android ]
-    # Run once desktop builds succeed even if the optional Android job was
-    # skipped or failed, so a missing Android setup never blocks a release.
-    if: ${{ always() && needs.build-desktop.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
